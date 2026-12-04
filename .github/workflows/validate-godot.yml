@@ -1,0 +1,96 @@
+name: Validate Godot project
+
+on:
+  workflow_run:
+    workflows:
+      - "Expand Godot source archive"
+    types:
+      - completed
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Import, compile and smoke-test
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out the expanded project
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="4.7.2"
+          asset_name="Godot_v${version}-stable_linux.x86_64.zip"
+          release_json="$(curl -fsSL --retry 3 \
+            "https://api.github.com/repos/godotengine/godot/releases/tags/${version}-stable")"
+          download_url="$(printf '%s' "$release_json" | jq -r \
+            --arg name "$asset_name" '.assets[] | select(.name == $name) | .browser_download_url' | head -n 1)"
+
+          if [[ -z "$download_url" || "$download_url" == "null" ]]; then
+            echo "::error::Não foi encontrado o arquivo oficial do Godot ${version} para Linux."
+            exit 1
+          fi
+
+          mkdir -p "$RUNNER_TEMP/godot"
+          curl -fL --retry 3 "$download_url" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+
+          godot_bin="$(find "$RUNNER_TEMP/godot" -maxdepth 2 -type f -name 'Godot_*linux.x86_64' | head -n 1)"
+          if [[ -z "$godot_bin" ]]; then
+            echo "::error::O executável do Godot não foi encontrado após a extração."
+            exit 1
+          fi
+
+          chmod +x "$godot_bin"
+          echo "GODOT_BIN=$godot_bin" >> "$GITHUB_ENV"
+          "$godot_bin" --version
+
+      - name: Import project and compile scripts
+        shell: bash
+        run: |
+          set -uo pipefail
+          "$GODOT_BIN" --headless --editor --path "$GITHUB_WORKSPACE" --quit \
+            2>&1 | tee "$RUNNER_TEMP/godot-editor.log"
+          godot_status=${PIPESTATUS[0]}
+
+          if [[ "$godot_status" -ne 0 ]] || grep -Eiq \
+            'SCRIPT ERROR|Parse Error|Failed to load script|(^|[[:space:]])ERROR:' \
+            "$RUNNER_TEMP/godot-editor.log"; then
+            echo "::error::O Godot encontrou erro ao importar ou compilar o projeto."
+            exit 1
+          fi
+
+      - name: Start the main scene for a short smoke test
+        shell: bash
+        run: |
+          set -uo pipefail
+          "$GODOT_BIN" --headless --path "$GITHUB_WORKSPACE" --quit-after 8 \
+            2>&1 | tee "$RUNNER_TEMP/godot-runtime.log"
+          godot_status=${PIPESTATUS[0]}
+
+          if [[ "$godot_status" -ne 0 ]] || grep -Eiq \
+            'SCRIPT ERROR|Parse Error|Failed to load script|(^|[[:space:]])ERROR:' \
+            "$RUNNER_TEMP/godot-runtime.log"; then
+            echo "::error::O Godot encontrou erro ao iniciar a cena principal."
+            exit 1
+          fi
+
+      - name: Save Godot logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-validation-logs
+          path: |
+            ${{ runner.temp }}/godot-editor.log
+            ${{ runner.temp }}/godot-runtime.log
+          if-no-files-found: ignore
+          retention-days: 7
