@@ -4,10 +4,13 @@ extends Node3D
 const RESOURCE_SCRIPT = preload("res://scripts/resource_node.gd")
 
 var _green := Color(0.18, 0.34, 0.20)
+var _resource_counts: Dictionary = {}
 
 func build() -> void:
+	_resource_counts.clear()
 	_create_environment()
 	_create_ground()
+	_create_boundaries()
 	_create_trees()
 	_create_rocks()
 	_create_resource_patches()
@@ -31,9 +34,18 @@ func _create_environment() -> void:
 	sun.shadow_enabled = true
 	add_child(sun)
 
+func _make_physics_material(friction_value: float, bounce_value: float = 0.0) -> PhysicsMaterial:
+	var material := PhysicsMaterial.new()
+	material.friction = friction_value
+	material.bounce = bounce_value
+	return material
+
 func _create_ground() -> void:
 	var ground := StaticBody3D.new()
 	ground.name = "Ground"
+	ground.collision_layer = 1
+	ground.collision_mask = 1
+	ground.physics_material_override = _make_physics_material(1.0, 0.0)
 	var mesh_instance := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = Vector3(100.0, 1.0, 100.0)
@@ -52,9 +64,35 @@ func _create_ground() -> void:
 	ground.add_child(collision)
 	add_child(ground)
 
+func _create_boundaries() -> void:
+	var wall_height := 7.0
+	var wall_thickness := 1.0
+	var wall_specs := [
+		{"position": Vector3(0.0, wall_height * 0.5, -49.5), "size": Vector3(100.0, wall_height, wall_thickness)},
+		{"position": Vector3(0.0, wall_height * 0.5, 49.5), "size": Vector3(100.0, wall_height, wall_thickness)},
+		{"position": Vector3(-49.5, wall_height * 0.5, 0.0), "size": Vector3(wall_thickness, wall_height, 100.0)},
+		{"position": Vector3(49.5, wall_height * 0.5, 0.0), "size": Vector3(wall_thickness, wall_height, 100.0)}
+	]
+	for spec in wall_specs:
+		var wall := StaticBody3D.new()
+		wall.name = "WorldBoundary"
+		wall.collision_layer = 1
+		wall.collision_mask = 1
+		wall.position = spec.position
+		var collision := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = spec.size
+		collision.shape = shape
+		wall.add_child(collision)
+		add_child(wall)
+
 func _create_tree(at: Vector3, scale_value: float = 1.0) -> void:
 	var tree := StaticBody3D.new()
+	tree.name = "Tree"
 	tree.position = at
+	tree.collision_layer = 1
+	tree.collision_mask = 1
+	tree.physics_material_override = _make_physics_material(0.9, 0.0)
 	var trunk := MeshInstance3D.new()
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.18 * scale_value
@@ -63,6 +101,7 @@ func _create_tree(at: Vector3, scale_value: float = 1.0) -> void:
 	trunk.mesh = trunk_mesh
 	var bark := StandardMaterial3D.new()
 	bark.albedo_color = Color(0.30, 0.19, 0.11)
+	bark.roughness = 1.0
 	trunk.material_override = bark
 	trunk.position.y = scale_value
 	tree.add_child(trunk)
@@ -74,6 +113,7 @@ func _create_tree(at: Vector3, scale_value: float = 1.0) -> void:
 	leaves.mesh = crown
 	var foliage := StandardMaterial3D.new()
 	foliage.albedo_color = Color(0.12, 0.28, 0.14)
+	foliage.roughness = 1.0
 	leaves.material_override = foliage
 	leaves.position.y = 2.25 * scale_value
 	tree.add_child(leaves)
@@ -100,7 +140,11 @@ func _create_rocks() -> void:
 	var positions := [Vector3(-6, 0, -4), Vector3(7, 0, 5), Vector3(-17, 0, 8), Vector3(18, 0, -17)]
 	for at in positions:
 		var rock := StaticBody3D.new()
+		rock.name = "Rock"
 		rock.position = at
+		rock.collision_layer = 1
+		rock.collision_mask = 1
+		rock.physics_material_override = _make_physics_material(0.95, 0.0)
 		var mesh := MeshInstance3D.new()
 		var sphere := SphereMesh.new()
 		sphere.radius = 0.8
@@ -108,6 +152,7 @@ func _create_rocks() -> void:
 		mesh.mesh = sphere
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(0.38, 0.40, 0.40)
+		mat.roughness = 1.0
 		mesh.material_override = mat
 		mesh.position.y = 0.55
 		rock.add_child(mesh)
@@ -121,6 +166,10 @@ func _create_rocks() -> void:
 
 func _create_resource(item_id: String, at: Vector3, amount: int, color: Color, shape_kind: String = "sphere") -> void:
 	var node: ResourceNode = RESOURCE_SCRIPT.new()
+	var next_index := int(_resource_counts.get(item_id, 0)) + 1
+	_resource_counts[item_id] = next_index
+	node.resource_key = "%s_%02d" % [item_id, next_index]
+	node.name = "Resource_%s" % node.resource_key
 	node.item_id = item_id
 	node.amount = amount
 	node.position = at
@@ -140,6 +189,12 @@ func _create_resource(item_id: String, at: Vector3, amount: int, color: Color, s
 	mesh_instance.material_override = material
 	mesh_instance.position.y = 0.36
 	node.add_child(mesh_instance)
+	var area_collision := CollisionShape3D.new()
+	var pickup_shape := SphereShape3D.new()
+	pickup_shape.radius = 0.75
+	area_collision.shape = pickup_shape
+	area_collision.position.y = 0.38
+	node.add_child(area_collision)
 	add_child(node)
 
 func _create_resource_patches() -> void:
@@ -160,6 +215,7 @@ func _create_resource_patches() -> void:
 
 func _create_pond() -> void:
 	var pond := MeshInstance3D.new()
+	pond.name = "PondVisual"
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(7.0, 5.0)
 	pond.mesh = plane

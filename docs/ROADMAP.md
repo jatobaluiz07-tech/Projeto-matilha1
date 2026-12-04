@@ -1,25 +1,32 @@
 # Roadmap de desenvolvimento
 
-## Marco A — Protótipo Android
+## Marco A — Fundação física e protótipo Android
 - [x] Mundo greybox e personagem em terceira pessoa
 - [x] Movimento touch e teclado de apoio
 - [x] Coleta e inventário
 - [x] Fome, sede e vida
 - [x] Crafting inicial e fogueira
-- [x] Salvamento local básico
-- [ ] Importar no Godot e testar em aparelho Android
-- [ ] Otimizar escala e áreas de toque para diferentes resoluções
+- [x] Gravidade, colisões e aceleração do personagem
+- [x] Limites físicos do cenário
+- [x] Persistência de recursos coletados e fogueiras
+- [x] Salvamento ao pausar o aplicativo
+- [ ] Importar e executar no Godot 4
+- [ ] Testar em aparelho Android
+- [ ] Ajustar controles e interface em diferentes resoluções
+- [ ] Medir FPS, memória e aquecimento
 
-## Marco B — Sobrevivência e mundo
-- [ ] Persistir recursos coletados e objetos colocados
-- [ ] Sistema de ferramentas por tipo de recurso
+## Marco B — Mundo e física de interação
+- [ ] Terreno com alturas, rampas e superfícies diferentes
+- [ ] Corpos rígidos para objetos soltos e itens derrubados
+- [ ] Ferramentas por tipo de recurso e durabilidade
 - [ ] Ciclo de dia e noite
+- [ ] Água com volumes, natação e interação
 - [ ] Clima e temperatura
 - [ ] Primeiros animais com IA simples
 - [ ] Coleta, caça e interações com criaturas
 
 ## Marco C — Construção e progressão
-- [ ] Construção modular com encaixe em grade
+- [ ] Construção modular com encaixe e colisão
 - [ ] Bancadas e receitas ampliadas
 - [ ] Armazenamento e organização de itens
 - [ ] Agricultura e irrigação

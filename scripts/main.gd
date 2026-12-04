@@ -4,6 +4,7 @@ const WORLD_SCRIPT = preload("res://scripts/world_generator.gd")
 const PLAYER_SCRIPT = preload("res://scripts/player_character.gd")
 const HUD_SCRIPT = preload("res://scripts/game_hud.gd")
 const CAMPFIRE_SCRIPT = preload("res://scripts/campfire.gd")
+const PLAYER_SPAWN := Vector3(0.0, 0.05, 7.0)
 
 var inventory: InventorySystem
 var survival: SurvivalSystem
@@ -11,6 +12,7 @@ var world: WorldGenerator
 var player: PlayerCharacter
 var hud: GameHUD
 var campfires: Array[Campfire] = []
+var collected_resource_ids: Array[String] = []
 
 func _ready() -> void:
 	inventory = InventorySystem.new()
@@ -22,7 +24,7 @@ func _ready() -> void:
 	world.build()
 	player = PLAYER_SCRIPT.new()
 	add_child(player)
-	player.global_position = Vector3(0.0, 1.0, 7.0)
+	player.global_position = PLAYER_SPAWN
 	hud = HUD_SCRIPT.new()
 	add_child(hud)
 	hud.setup(inventory, survival)
@@ -65,9 +67,14 @@ func _on_interact() -> void:
 	var multiplier := 1
 	if inventory.has_item("stone_axe") and nearest.item_id == "wood":
 		multiplier = 2
-	nearest.harvest(inventory, multiplier)
+	var collected_amount := nearest.amount * multiplier
+	var resource_key := nearest.resource_key
+	var item_id := nearest.item_id
+	if nearest.harvest(inventory, multiplier):
+		if not resource_key.is_empty() and not collected_resource_ids.has(resource_key):
+			collected_resource_ids.append(resource_key)
 	var labels := {"wood": "Madeira", "stone": "Pedra", "berries": "Frutas", "water": "Água"}
-	_show_message("Coletou %s x%d" % [labels.get(nearest.item_id, nearest.item_id), nearest.amount * multiplier])
+	_show_message("Coletou %s x%d" % [labels.get(item_id, item_id), collected_amount])
 
 func _on_eat() -> void:
 	if inventory.consume_item("berries", 1):
@@ -97,20 +104,23 @@ func _on_craft(recipe_id: String) -> void:
 	inventory.add_item(recipe.item, 1)
 	_show_message("Fabricado: %s" % recipe.label)
 
+func _spawn_campfire(at: Vector3) -> void:
+	var fire: Campfire = CAMPFIRE_SCRIPT.new()
+	add_child(fire)
+	fire.global_position = Vector3(at.x, 0.0, at.z)
+	campfires.append(fire)
+
 func _on_use_item() -> void:
 	if not inventory.consume_item("campfire_kit", 1):
 		_show_message("Fabrique um kit de fogueira primeiro.")
 		return
-	var fire: Campfire = CAMPFIRE_SCRIPT.new()
-	add_child(fire)
-	fire.global_position = player.global_position - player.global_basis.z * 2.2
-	fire.global_position.y = 0.0
-	campfires.append(fire)
+	var fire_position := player.global_position - player.global_basis.z * 2.2
+	_spawn_campfire(fire_position)
 	_show_message("Fogueira acesa. Fique perto para recuperar vida.")
 
 func _on_player_died() -> void:
 	_show_message("Você desmaiou. Recuperou-se perto do acampamento.")
-	player.global_position = Vector3(0.0, 1.0, 7.0)
+	player.global_position = PLAYER_SPAWN
 	player.velocity = Vector3.ZERO
 	survival.restore_after_respawn()
 
@@ -119,11 +129,23 @@ func _show_message(message: String) -> void:
 		hud.notify(message)
 	print(message)
 
+func _serialize_campfires() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for fire in campfires:
+		if is_instance_valid(fire):
+			result.append({"x": fire.global_position.x, "z": fire.global_position.z})
+	return result
+
 func _save_game() -> void:
+	if not is_instance_valid(inventory) or not is_instance_valid(survival) or not is_instance_valid(player):
+		return
 	var data := {
+		"schema_version": 2,
 		"inventory": inventory.items,
 		"survival": survival.to_dict(),
-		"player_position": {"x": player.global_position.x, "y": player.global_position.y, "z": player.global_position.z}
+		"player_position": {"x": player.global_position.x, "y": player.global_position.y, "z": player.global_position.z},
+		"collected_resources": collected_resource_ids,
+		"campfires": _serialize_campfires()
 	}
 	if SaveManager.save_game(data):
 		_show_message("Progresso salvo neste aparelho.")
@@ -140,11 +162,35 @@ func _load_game() -> void:
 	var saved_survival: Variant = data.get("survival", {})
 	if saved_survival is Dictionary:
 		survival.load_values(saved_survival)
+
 	var saved_position: Variant = data.get("player_position", {})
 	if saved_position is Dictionary:
-		player.global_position = Vector3(float(saved_position.get("x", 0.0)), float(saved_position.get("y", 1.0)), float(saved_position.get("z", 7.0)))
+		var saved_x := float(saved_position.get("x", PLAYER_SPAWN.x))
+		var saved_y := float(saved_position.get("y", PLAYER_SPAWN.y))
+		var saved_z := float(saved_position.get("z", PLAYER_SPAWN.z))
+		if absf(saved_x) <= 45.0 and absf(saved_z) <= 45.0 and saved_y >= -2.0 and saved_y <= 100.0:
+			player.global_position = Vector3(saved_x, maxf(saved_y, PLAYER_SPAWN.y), saved_z)
+
+	var saved_resources: Variant = data.get("collected_resources", [])
+	if saved_resources is Array:
+		for resource_key in saved_resources:
+			var key := str(resource_key)
+			if not key.is_empty() and not collected_resource_ids.has(key):
+				collected_resource_ids.append(key)
+	for candidate in get_tree().get_nodes_in_group("interactable"):
+		if candidate is ResourceNode and collected_resource_ids.has(candidate.resource_key):
+			candidate.queue_free()
+
+	var saved_campfires: Variant = data.get("campfires", [])
+	if saved_campfires is Array:
+		for saved_fire in saved_campfires:
+			if saved_fire is Dictionary:
+				var fire_x := float(saved_fire.get("x", 0.0))
+				var fire_z := float(saved_fire.get("z", 0.0))
+				if absf(fire_x) <= 45.0 and absf(fire_z) <= 45.0:
+					_spawn_campfire(Vector3(fire_x, 0.0, fire_z))
 	_show_message("Save carregado.")
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_instance_valid(inventory) and is_instance_valid(survival) and is_instance_valid(player):
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		_save_game()

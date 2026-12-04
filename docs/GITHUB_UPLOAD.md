@@ -1,15 +1,19 @@
 # Publicar o fonte no GitHub pelo Android
 
-O ZIP é útil como backup, mas o repositório deve conter também os arquivos extraídos (`project.godot`, `scenes/`, `scripts/` e `docs/`).
+O ZIP transporta a versão do projeto. O repositório também recebe os arquivos extraídos (`project.godot`, `scenes/`, `scripts/` e `docs/`).
 
-Para automatizar as próximas versões, há um workflow em `.github/workflows/expand-godot-archive.yml`. Como o conector GitHub desta sessão consegue ler o repositório, mas está bloqueando commits de escrita com HTTP 403, a configuração inicial precisa ser adicionada uma única vez pela interface do GitHub:
+## Publicar a versão 0.3.1
 
-1. No repositório, use **Add file → Create new file**.
-2. No nome do arquivo, informe `.github/workflows/expand-godot-archive.yml`.
-3. Copie o conteúdo do arquivo de mesmo nome deste pacote e faça commit na branch `main`.
-4. Envie o ZIP `Wild-Frontiers-v0.2.0.zip` para a raiz do repositório.
-5. Abra **Actions → Expand Godot source archive → Run workflow**. O workflow extrai o pacote, copia o projeto para a raiz e cria um commit automático.
+1. Abra: `https://github.com/jatobaluiz07-tech/Projeto-matilha1/upload`.
+2. Envie `Wild-Frontiers-v0.3.1.zip` para a **raiz** do repositório. Não coloque o ZIP dentro de outra pasta.
+3. Faça o commit na branch `main`.
+4. O GitHub Actions inicia automaticamente o workflow existente **Expand Godot source archive**.
+5. Abra a aba **Actions** e entre na execução mais recente. Aguarde o ícone verde.
 
-Nas próximas versões, com o workflow já instalado, basta enviar um novo arquivo `Wild-Frontiers-v*.zip` para a raiz: a extração será automática.
+Não é necessário iniciar uma execução manual. O workflow atual apenas extrai o fonte e faz o commit dos arquivos; ele ainda não instala nem executa o Godot para validar o jogo.
 
-O workflow só roda em `main`, só procura o pacote na raiz e usa `GITHUB_TOKEN` com permissão `contents: write` para criar o commit. Não recebe segredos nem credenciais externas.
+## Importante
+
+- Não apague o ZIP anterior nem os arquivos do projeto que já estão no repositório.
+- Este pacote não contém `.github/workflows`; assim, ele não tenta substituir a automação existente.
+- O código ainda precisa ser importado no Godot 4 e testado no Android. A conclusão do Actions confirma a extração/commit, não que o jogo já esteja jogável.
