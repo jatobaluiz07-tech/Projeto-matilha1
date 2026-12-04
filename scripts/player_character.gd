@@ -74,8 +74,6 @@ func _build_character() -> void:
 	body_mesh.position.y = 0.86
 	add_child(body_mesh)
 
-	# Câmera direta: evita que o SpringArm encurte a distância até quase zero
-	# por colisões inesperadas durante a inicialização em dispositivos móveis.
 	camera_pivot = Node3D.new()
 	camera_pivot.name = "CameraPivot"
 	camera_pivot.position = Vector3(0.0, 1.42, 0.0)
@@ -89,7 +87,6 @@ func _build_character() -> void:
 	camera.near = 0.05
 	camera.far = 500.0
 	camera_pivot.add_child(camera)
-	# A câmera só é definida como ativa depois de entrar na árvore da cena.
 	camera.make_current()
 	print("[MATILHA] PlayerCamera criada. Atual: ", camera.is_current())
 
@@ -151,7 +148,7 @@ func _physics_process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenDrag:
-		var viewport_width := get_viewport_rect().size.x
+		var viewport_width: float = get_viewport().get_visible_rect().size.x
 		if event.position.x > viewport_width * 0.38:
 			_apply_look(event.relative)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
