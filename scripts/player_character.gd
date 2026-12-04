@@ -74,24 +74,24 @@ func _build_character() -> void:
 	body_mesh.position.y = 0.86
 	add_child(body_mesh)
 
+	# Câmera direta: evita que o SpringArm encurte a distância até quase zero
+	# por colisões inesperadas durante a inicialização em dispositivos móveis.
 	camera_pivot = Node3D.new()
 	camera_pivot.name = "CameraPivot"
-	camera_pivot.position = Vector3(0.0, 1.38, 0.0)
-	camera_pivot.rotation.x = deg_to_rad(-12.0)
+	camera_pivot.position = Vector3(0.0, 1.42, 0.0)
+	camera_pivot.rotation.x = deg_to_rad(-16.0)
 	add_child(camera_pivot)
-
-	var spring := SpringArm3D.new()
-	spring.name = "CameraSpringArm"
-	spring.spring_length = 5.2
-	spring.margin = 0.2
-	spring.collision_mask = 1
-	spring.add_excluded_object(get_rid())
-	camera_pivot.add_child(spring)
 
 	camera = Camera3D.new()
 	camera.name = "PlayerCamera"
-	camera.current = true
-	spring.add_child(camera)
+	camera.position = Vector3(0.0, 0.0, 5.2)
+	camera.fov = 72.0
+	camera.near = 0.05
+	camera.far = 500.0
+	camera_pivot.add_child(camera)
+	# A câmera só é definida como ativa depois de entrar na árvore da cena.
+	camera.make_current()
+	print("[MATILHA] PlayerCamera criada. Atual: ", camera.is_current())
 
 func set_mobile_move(value: Vector2) -> void:
 	mobile_move = value.limit_length(1.0)

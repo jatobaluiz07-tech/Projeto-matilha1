@@ -25,6 +25,8 @@ func _ready() -> void:
 	player = PLAYER_SCRIPT.new()
 	add_child(player)
 	player.global_position = PLAYER_SPAWN
+	_ensure_active_camera()
+	print("[MATILHA] Elementos do mundo criados: ", world.get_child_count())
 	hud = HUD_SCRIPT.new()
 	add_child(hud)
 	hud.setup(inventory, survival)
@@ -39,6 +41,21 @@ func _ready() -> void:
 	survival.player_died.connect(_on_player_died)
 	_load_game()
 	_show_message("Explore, colete recursos e sobreviva.")
+
+func _ensure_active_camera() -> void:
+	if is_instance_valid(player.camera):
+		player.camera.make_current()
+		if player.camera.is_current():
+			print("[MATILHA] Câmera do jogador ativa.")
+			return
+	push_warning("[MATILHA] Câmera do jogador indisponível; ativando câmera reserva.")
+	var fallback_camera := Camera3D.new()
+	fallback_camera.name = "StartupFallbackCamera"
+	fallback_camera.position = Vector3(0.0, 4.2, 14.0)
+	add_child(fallback_camera)
+	fallback_camera.look_at(Vector3(0.0, 0.9, 7.0), Vector3.UP)
+	fallback_camera.make_current()
+	print("[MATILHA] Câmera reserva ativa: ", fallback_camera.is_current())
 
 func _process(_delta: float) -> void:
 	survival.near_fire = false
