@@ -1,0 +1,53 @@
+name: Expand Godot source archive
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'Wild-Frontiers-v*.zip'
+
+permissions:
+  contents: write
+
+jobs:
+  expand-source:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Find and extract the newest source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$(find . -maxdepth 1 -type f -name 'Wild-Frontiers-v*.zip' | sort -V | tail -n1)"
+          if [[ -z "$archive" ]]; then
+            echo "No Wild-Frontiers-v*.zip archive found in repository root."
+            exit 1
+          fi
+          rm -rf /tmp/wild-frontiers-extract
+          mkdir -p /tmp/wild-frontiers-extract
+          unzip -q "$archive" -d /tmp/wild-frontiers-extract
+          project_dir="$(find /tmp/wild-frontiers-extract -mindepth 1 -maxdepth 1 -type d | head -n1)"
+          if [[ -z "$project_dir" || ! -f "$project_dir/project.godot" ]]; then
+            echo "Archive does not contain a project folder with project.godot."
+            exit 1
+          fi
+          cp -a "$project_dir/." ./
+
+      - name: Commit extracted Godot source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No source changes to commit."
+          else
+            git commit -m "chore: expand Godot source archive"
+            git push
+          fi
