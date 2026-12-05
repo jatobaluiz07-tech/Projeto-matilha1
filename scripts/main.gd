@@ -13,6 +13,7 @@ var player: PlayerCharacter
 var hud: GameHUD
 var campfires: Array[Campfire] = []
 var collected_resource_ids: Array[String] = []
+var _exit_save_done := false
 
 func _ready() -> void:
 	inventory = InventorySystem.new()
@@ -37,7 +38,7 @@ func _ready() -> void:
 	hud.drink_requested.connect(_on_drink)
 	hud.craft_requested.connect(_on_craft)
 	hud.use_item_requested.connect(_on_use_item)
-	hud.save_requested.connect(_save_game)
+	hud.save_requested.connect(_on_manual_save_requested)
 	survival.player_died.connect(_on_player_died)
 	_load_game()
 	_show_message("Explore, colete recursos e sobreviva.")
@@ -153,9 +154,12 @@ func _serialize_campfires() -> Array[Dictionary]:
 			result.append({"x": fire.global_position.x, "z": fire.global_position.z})
 	return result
 
-func _save_game() -> void:
+func _on_manual_save_requested() -> void:
+	_save_game(true)
+
+func _save_game(show_feedback: bool = true) -> bool:
 	if not is_instance_valid(inventory) or not is_instance_valid(survival) or not is_instance_valid(player):
-		return
+		return false
 	var data := {
 		"schema_version": 2,
 		"inventory": inventory.items,
@@ -165,9 +169,16 @@ func _save_game() -> void:
 		"campfires": _serialize_campfires()
 	}
 	if SaveManager.save_game(data):
-		_show_message("Progresso salvo neste aparelho.")
-	else:
+		if show_feedback:
+			_show_message("Progresso salvo neste aparelho.")
+		else:
+			print("[MATILHA] Salvamento automático de saída concluído.")
+		return true
+	if show_feedback:
 		_show_message("Falha ao salvar o progresso.")
+	else:
+		push_warning("[MATILHA] Não foi possível salvar ao sair ou pausar o aplicativo.")
+	return false
 
 func _load_game() -> void:
 	var data := SaveManager.load_game()
@@ -209,5 +220,14 @@ func _load_game() -> void:
 	_show_message("Save carregado.")
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
-		_save_game()
+	if what == NOTIFICATION_APPLICATION_RESUMED:
+		_exit_save_done = false
+		return
+	var should_save_for_exit := (
+		what == NOTIFICATION_APPLICATION_PAUSED
+		or what == NOTIFICATION_WM_GO_BACK_REQUEST
+		or what == NOTIFICATION_WM_CLOSE_REQUEST
+	)
+	if should_save_for_exit and not _exit_save_done:
+		_exit_save_done = true
+		_save_game(false)

@@ -9,9 +9,10 @@
 - [x] Gravidade, colisões e aceleração do personagem
 - [x] Limites físicos do cenário
 - [x] Persistência de recursos coletados e fogueiras
-- [x] Salvamento ao pausar o aplicativo
-- [ ] Importar e executar no Godot 4
-- [ ] Testar em aparelho Android
+- [x] Botão de salvamento manual no HUD
+- [x] Salvamento ao pausar o aplicativo e ao solicitar saída
+- [x] Backup e recuperação do arquivo de salvamento
+- [ ] Validar manualmente botão Salvar, pausa e botão Voltar no Android
 - [ ] Ajustar controles e interface em diferentes resoluções
 - [ ] Medir FPS, memória e aquecimento
 
