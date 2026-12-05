@@ -4,6 +4,7 @@ const WORLD_SCRIPT = preload("res://scripts/world_generator.gd")
 const PLAYER_SCRIPT = preload("res://scripts/player_character.gd")
 const HUD_SCRIPT = preload("res://scripts/game_hud.gd")
 const CAMPFIRE_SCRIPT = preload("res://scripts/campfire.gd")
+const WATER_BODY_SCRIPT = preload("res://scripts/water_body.gd")
 const PLAYER_SPAWN := Vector3(0.0, 0.05, 7.0)
 
 var inventory: InventorySystem
@@ -23,6 +24,7 @@ func _ready() -> void:
 	world = WORLD_SCRIPT.new()
 	add_child(world)
 	world.build()
+	_create_water_body()
 	player = PLAYER_SCRIPT.new()
 	add_child(player)
 	player.global_position = PLAYER_SPAWN
@@ -42,6 +44,18 @@ func _ready() -> void:
 	survival.player_died.connect(_on_player_died)
 	_load_game()
 	_show_message("Explore, colete recursos e sobreviva.")
+
+func _create_water_body() -> void:
+	# Remove o plano antigo e sem interação criado pelo gerador do mundo.
+	var old_pond := world.get_node_or_null("PondVisual")
+	if old_pond != null:
+		world.remove_child(old_pond)
+		old_pond.queue_free()
+	var pond = WATER_BODY_SCRIPT.new()
+	pond.name = "PondWater"
+	pond.set("water_size", Vector2(7.0, 5.0))
+	pond.position = Vector3(7.0, 0.035, -13.5)
+	add_child(pond)
 
 func _ensure_active_camera() -> void:
 	if is_instance_valid(player.camera):

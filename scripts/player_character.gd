@@ -13,6 +13,11 @@ signal landed_hard(impact_speed: float)
 @export_range(0.0, 0.3, 0.01) var coyote_time: float = 0.12
 @export_range(0.0, 0.3, 0.01) var jump_buffer_time: float = 0.14
 
+@export_category("Swimming")
+@export_range(0.1, 1.0, 0.05) var swim_speed_ratio: float = 0.52
+@export var swim_float_depth: float = 0.62
+@export var swim_kick_strength: float = 2.7
+
 @export_category("Camera")
 @export var look_sensitivity: float = 0.006
 @export var vertical_look_sensitivity: float = 0.004
@@ -23,6 +28,9 @@ var camera: Camera3D
 var _mouse_look_active := false
 var _jump_buffer_timer := 0.0
 var _coyote_timer := 0.0
+var _in_water := false
+var _water_surface_y := 0.0
+var _swim_kick_requested := false
 
 func _ready() -> void:
 	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
@@ -94,20 +102,34 @@ func set_mobile_move(value: Vector2) -> void:
 	mobile_move = value.limit_length(1.0)
 
 func request_jump() -> void:
-	_jump_buffer_timer = jump_buffer_time
+	if _in_water:
+		_swim_kick_requested = true
+	else:
+		_jump_buffer_timer = jump_buffer_time
+
+func set_in_water(enabled: bool, surface_y: float) -> void:
+	_water_surface_y = surface_y
+	if enabled and not _in_water:
+		_in_water = true
+		_jump_buffer_timer = 0.0
+		_swim_kick_requested = false
+		# A área de água controla a flutuação; removemos temporariamente a colisão com o chão.
+		set_deferred("collision_mask", 0)
+		print("[MATILHA] Jogador entrou na água.")
+	elif not enabled and _in_water:
+		_in_water = false
+		_swim_kick_requested = false
+		set_deferred("collision_mask", 1)
+		call_deferred("_finish_leaving_water", surface_y)
+		print("[MATILHA] Jogador saiu da água.")
+
+func _finish_leaving_water(surface_y: float) -> void:
+	if not is_inside_tree() or _in_water:
+		return
+	global_position.y = maxf(global_position.y, surface_y + 0.04)
+	velocity.y = 0.0
 
 func _physics_process(delta: float) -> void:
-	var was_on_floor := is_on_floor()
-	if was_on_floor:
-		_coyote_timer = coyote_time
-	else:
-		_coyote_timer = maxf(0.0, _coyote_timer - delta)
-
-	if Input.is_action_just_pressed("jump"):
-		_jump_buffer_timer = jump_buffer_time
-	else:
-		_jump_buffer_timer = maxf(0.0, _jump_buffer_timer - delta)
-
 	var input_vector := mobile_move
 	var keyboard_vector := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if keyboard_vector.length_squared() > input_vector.length_squared():
@@ -123,6 +145,22 @@ func _physics_process(delta: float) -> void:
 	if direction.length_squared() > 0.001:
 		var target_yaw := atan2(-direction.x, -direction.z)
 		rotation.y = lerp_angle(rotation.y, target_yaw, minf(1.0, delta * 10.0))
+
+	if _in_water:
+		_process_swimming(delta, direction)
+		return
+
+	var was_on_floor := is_on_floor()
+	if was_on_floor:
+		_coyote_timer = coyote_time
+	else:
+		_coyote_timer = maxf(0.0, _coyote_timer - delta)
+
+	if Input.is_action_just_pressed("jump"):
+		_jump_buffer_timer = jump_buffer_time
+	else:
+		_jump_buffer_timer = maxf(0.0, _jump_buffer_timer - delta)
+
 	var target_velocity := direction * move_speed
 	var acceleration := ground_acceleration if was_on_floor else air_acceleration
 	if direction.length_squared() < 0.001 and was_on_floor:
@@ -145,6 +183,22 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if not was_on_floor and is_on_floor() and impact_velocity < -8.0:
 		landed_hard.emit(-impact_velocity)
+
+func _process_swimming(delta: float, direction: Vector3) -> void:
+	var target_velocity := direction * (move_speed * swim_speed_ratio)
+	velocity.x = move_toward(velocity.x, target_velocity.x, 8.5 * delta)
+	velocity.z = move_toward(velocity.z, target_velocity.z, 8.5 * delta)
+
+	# Flutuação amortecida: mantém o jogador parcialmente submerso sem simular fluidos.
+	var target_y := _water_surface_y - swim_float_depth
+	var buoyancy_acceleration := (target_y - global_position.y) * 10.0 - velocity.y * 4.2
+	velocity.y += clampf(buoyancy_acceleration, -16.0, 16.0) * delta
+
+	if Input.is_action_just_pressed("jump") or _swim_kick_requested:
+		velocity.y = maxf(velocity.y, swim_kick_strength)
+		_swim_kick_requested = false
+
+	move_and_slide()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenDrag:
